@@ -473,7 +473,10 @@ class DeviceConsoleTests(TestCase):
         self.assertEqual(run.call_args.kwargs["timeout"], 20)
         self.assertIn("-Verb RunAs", command)
         self.assertIn("msiexec.exe", command)
-        self.assertIn("/passive /norestart", command)
+        self.assertIn("WindowsIdentity]::GetCurrent().IsSystem", command)
+        self.assertIn("$mode = if ($system) { '/qn' } else { '/passive' }", command)
+        self.assertIn("if ($system) {\n    $setup = Start-Process", command)
+        self.assertIn("$mode + ' /norestart", command)
         self.assertIn("WinHttp.WinHttpRequest.5.1", command)
         self.assertNotIn("--auth", command)
         self.assertNotIn("tacticalagent-v", command)
@@ -500,7 +503,8 @@ class DeviceConsoleTests(TestCase):
         )
         with computers(WINDOWS_PC):
             self.assertContains(
-                self.client.get(f"{self.url}?sent=started"), "They chose Yes"
+                self.client.get(f"{self.url}?sent=started"),
+                "The RMM agent is installing",
             )
         SupportHandoff.objects.all().delete()
         with computers(WINDOWS_PC), patch(
@@ -516,7 +520,7 @@ class DeviceConsoleTests(TestCase):
             "support.mesh.run_command", return_value=None
         ) as run:
             response = self.client.post(self.url, {"action": "progress"})
-        self.assertContains(response, "Windows prompt is still waiting")
+        self.assertContains(response, "The support app may still be busy installing")
         self.assertEqual(response.context["tab"], "monitoring")
         self.assertEqual(run.call_args.kwargs["timeout"], 15)
         self.assertIn("tacticalrmm-support-install.txt", run.call_args.args[1])
@@ -734,6 +738,10 @@ class ToolboxTests(TestCase):
     def test_commands_can_be_saved_from_a_session(self, _):
         url = f"/support/manage/devices/{WINDOWS_PC['id']}/"
         with computers(WINDOWS_PC):
+            self.assertContains(
+                self.client.get(f"{url}?tab=commands"),
+                'id="saved" name="saved" disabled',
+            )
             response = self.client.post(
                 url,
                 {"action": "save", "name": "Who", "shell": 1, "command": "whoami"},

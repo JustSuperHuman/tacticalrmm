@@ -25,8 +25,8 @@ NO_REPLY = (
     "or the support app is busy with an earlier command."
 )
 BUSY = (
-    "No reply. The support app is busy, most likely because the Windows prompt "
-    "is still waiting for them to choose Yes or No."
+    "No reply. The support app may still be busy installing. On older per-user "
+    "clients, the Windows prompt may be waiting for them to choose Yes or No."
 )
 SESSION_NAMES = {"desktop": "remote desktop", "terminal": "terminal", "files": "files"}
 TABS = ("general", "commands", "monitoring", "notes", "timeline")
@@ -117,7 +117,7 @@ def _install(request, context, device, sites):
     except install.InstallUnavailable as exc:
         context["error"] = str(exc)
         return 409, None
-    # On Windows this waits briefly for their answer to the permission prompt.
+    # Wait briefly for the installer to start or for an older client to elevate.
     reply = mesh.run_command(device, command, shell, timeout=20)
     answer = (reply or "").strip()
     if install.NOT_STARTED.strip() in answer:

@@ -207,6 +207,8 @@
         option.dataset.command = box.value;
         option.dataset.shell = body.get("shell");
         picker.add(option);
+        picker.disabled = false;
+        picker.value = option.value;
       }
       name.value = "";
       name.closest("details").open = false;
@@ -278,6 +280,64 @@
     Object.entries(extra).forEach(([key, value]) => value && url.searchParams.set(key, value));
     return url.pathname + url.search;
   };
+
+  const menu = $("#session-actions");
+  let menuTrigger;
+
+  const closeActions = (restoreFocus = false) => {
+    if (!menuTrigger) return;
+    if (menuTrigger.matches("button")) menuTrigger.setAttribute("aria-expanded", "false");
+    menu.hidden = true;
+    if (restoreFocus) menuTrigger.focus({ preventScroll: true });
+    menuTrigger = null;
+  };
+
+  const openActions = (target, point) => {
+    const row = target.closest(".sp-session-item");
+    const sidebar = target.closest("[data-support-actions]");
+    const template = row ? $(".sp-session-actions", row) : sidebar && $("#support-actions");
+    if (!template) return false;
+    closeActions();
+    menuTrigger = target;
+    if (target.matches("button")) target.setAttribute("aria-expanded", "true");
+    menu.setAttribute("aria-label", row ?
+      $(".sp-row-actions", row).getAttribute("aria-label") : "Support actions");
+    menu.replaceChildren(template.content.cloneNode(true));
+    $$("[data-session-tab]", menu).forEach((link) => {
+      link.href = withGroup(link.getAttribute("href"), { tab: link.dataset.sessionTab });
+    });
+    const anchor = target.getBoundingClientRect();
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    menu.hidden = false;
+    const bounds = menu.getBoundingClientRect();
+    const x = point?.clientX ?? anchor.left;
+    const y = point?.clientY ?? anchor.bottom;
+    menu.style.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - bounds.width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, document.documentElement.clientHeight - bounds.height - 8)) + "px";
+    $("[role=menuitem]", menu).focus({ preventScroll: true });
+    return true;
+  };
+
+  const showActionButtons = (root = document) => {
+    $$(".sp-row-actions", root).forEach((button) => { button.hidden = false; });
+  };
+
+  if (menu) {
+    showActionButtons();
+    const actionsTarget = ".sp-row, .sp-row-actions, [data-support-actions]";
+    document.addEventListener("contextmenu", (event) => {
+      const target = event.target.closest(actionsTarget);
+      if (!target) return;
+      const point = event.clientX || event.clientY ? event : undefined;
+      if (openActions(target, point)) event.preventDefault();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (menuTrigger && !menu.contains(event.target) && !menuTrigger.contains(event.target)) closeActions();
+    });
+    window.addEventListener("resize", () => closeActions(true));
+    $("#session-list")?.addEventListener("scroll", () => closeActions(true));
+  }
 
   const rowFor = (id) => (id ? $$(".sp-row").find((row) => row.dataset.id === id) : null);
   const selectedId = () => $("#detail")?.dataset.for || "";
@@ -411,9 +471,10 @@
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       const fresh = doc.getElementById("session-list");
       const list = $("#session-list");
-      if (!fresh || !list) return;
+      if (!fresh || !list || (menuTrigger && list.contains(menuTrigger))) return;
       const scroll = list.scrollTop;
       list.innerHTML = fresh.innerHTML;
+      showActionButtons(list);
       list.scrollTop = scroll;
       $$("#session-nav [data-group]").forEach((link) => {
         const count = doc.querySelector(`#session-nav [data-group="${link.dataset.group}"] .sh-count`);
@@ -450,6 +511,21 @@
   document.addEventListener("click", (event) => {
     const target = event.target;
     const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+    const actionButton = target.closest(".sp-row-actions");
+    if (actionButton && plain) {
+      if (menuTrigger === actionButton) closeActions(true);
+      else openActions(actionButton);
+      return;
+    }
+    if (menuTrigger) closeActions(menu.contains(target));
+
+    const menuLink = target.closest("a[data-session-tab]");
+    if (menuLink && plain && host) {
+      event.preventDefault();
+      navigate(menuLink.href);
+      return;
+    }
 
     const copy = target.closest("button[data-copy]");
     if (copy) {
@@ -512,6 +588,27 @@
 
   document.addEventListener("keydown", (event) => {
     const target = event.target;
+    if (menuTrigger && menu.contains(target)) {
+      const items = $$("[role=menuitem]", menu);
+      const index = items.indexOf(target);
+      if (event.key === "Tab") closeActions(true);
+      else if (event.key === "Escape") {
+        event.preventDefault();
+        closeActions(true);
+      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+          (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+      }
+      return;
+    }
+    if (menu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+      const trigger = target.closest(".sp-row, .sp-row-actions, [data-support-actions]");
+      if (trigger && openActions(trigger)) event.preventDefault();
+      return;
+    }
+
     // Ctrl+Enter (⌘ Return on a Mac) runs the command.
     if (target.id === "command" && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       const run = $(".sp-run", target.form);

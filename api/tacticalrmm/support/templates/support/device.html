@@ -25,8 +25,8 @@
 
   {% if error %}<div class="sh-alert sh-alert--error" role="alert">{{ error }}</div>{% endif %}
   {% if not device.online %}<div class="sh-alert sh-alert--warn" role="status">This computer is offline, so you can’t join it or run commands. Ask them to open the support app again{% if device.windows %}: the file they downloaded, or Tactical RMM Support in the Start menu{% endif %}.</div>{% endif %}
-  {% if sent == 'started' and not device.agent %}<div class="sh-alert sh-alert--ok" role="status">They chose Yes. The RMM agent is installing, which usually takes a minute or two.</div>
-  {% elif sent == 'sent' and not device.agent %}<div class="sh-alert sh-alert--ok" role="status">{% if device.windows %}Install sent. Ask them to choose Yes on the Windows prompt. You won’t see the prompt when you join.{% else %}Install started. The support app closes during the install, so this computer will show as offline here.{% endif %}</div>{% endif %}
+  {% if sent == 'started' and not device.agent %}<div class="sh-alert sh-alert--ok" role="status">The RMM agent is installing, which usually takes a minute or two.</div>
+  {% elif sent == 'sent' and not device.agent %}<div class="sh-alert sh-alert--ok" role="status">{% if device.windows %}Install sent. The Support service installs in the background. If they’re using an older per-user Support app, ask them to approve the Windows prompt.{% else %}Install started. The support app closes during the install, so this computer will show as offline here.{% endif %}</div>{% endif %}
   {% if saved_command %}<div class="sh-alert sh-alert--ok" role="status">Saved to the toolbox as “{{ saved_command }}”.</div>{% endif %}
 
   <nav class="sh-tabs sp-tabs" role="tablist" aria-label="Session">
@@ -108,9 +108,9 @@
       <form method="post" action="{{ detail_url }}" class="sp-console-form" id="run-form" data-busy>
         {% csrf_token %}<input type="hidden" name="tab" value="commands"><input type="hidden" name="group" value="{{ group }}">
         <div class="sp-console-tools">
-          {% if toolbox %}
+          {% if toolbox or can_save %}
           <label class="sh-sr" for="saved">From the toolbox</label>
-          <select class="sh-select" id="saved" name="saved">
+          <select class="sh-select" id="saved" name="saved"{% if not toolbox %} disabled{% endif %}>
             <option value="">From the toolbox…</option>
             {% for item in toolbox %}<option value="{{ item.pk }}" data-shell="{{ item.shell }}" data-command="{{ item.command }}">{{ item.name }}{% if device.windows %} ({{ item.get_shell_display }}){% endif %}</option>{% endfor %}
           </select>
@@ -171,7 +171,7 @@
           <span class="sh-spinner" aria-hidden="true"></span>
           <div><b>Installing{% if device.site %} in {{ device.site.client.name }} / {{ device.site.name }}{% endif %}</b><span>Sent at <time datetime="{{ device.handoff.requested_at|date:'c' }}" data-local>{{ device.handoff.requested_at|date:'H:i T' }}</time>{% if device.handoff.requested_by %} by {{ device.handoff.requested_by.username }}{% endif %}. This page updates when the agent checks in.</span></div>
         </div>
-        <p class="sh-hint">{% if device.windows %}They need to choose Yes on the Windows prompt, and may need an administrator password. You won’t see the prompt when you join.{% else %}The support app closes while the agent installs, so this computer shows as offline here until you end the session.{% endif %}</p>
+        <p class="sh-hint">{% if device.windows %}If an older per-user Support app shows a Windows prompt, someone at the computer needs to approve it.{% else %}The support app closes while the agent installs, so this computer shows as offline here until you end the session.{% endif %}</p>
         {% endif %}
         {% if can_send %}
         <form method="post" action="{{ detail_url }}" data-busy>{% csrf_token %}<input type="hidden" name="action" value="progress"><input type="hidden" name="group" value="{{ group }}"><button class="sh-btn" type="submit" data-busy-label="Checking…"{% if not device.online %} disabled{% endif %}>Check progress</button></form>

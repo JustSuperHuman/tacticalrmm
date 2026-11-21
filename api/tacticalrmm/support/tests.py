@@ -476,7 +476,10 @@ class SupportBrandingTests(TestCase):
         page = self.client.get("/support/manage/").content.decode()
         switch = page[page.index('class="sh-seg sp-switch"') :]
         switch = switch[: switch.index("</nav>")]
-        self.assertIn('<a href="/support/manage/" aria-current="page">', switch)
+        self.assertIn(
+            '<a href="/support/manage/" data-support-actions aria-current="page">',
+            switch,
+        )
         dashboard = settings.CORS_ORIGIN_WHITELIST[0].rstrip("/")
         self.assertIn(f'<a href="{dashboard}">', switch)
         self.assertIn("Access</a>", switch)

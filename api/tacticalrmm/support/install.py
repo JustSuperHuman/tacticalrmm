@@ -58,7 +58,7 @@ def _ps(value):
 
 
 def windows_command(site, agent_type):
-    """Download a generated MSI and ask Windows to elevate its native setup UI."""
+    """Install quietly as the Support service, or request elevation for older clients."""
     from .generation import BuildError, monitoring_ticket
 
     _check_server()
@@ -89,10 +89,18 @@ def windows_command(site, agent_type):
             "  $http.Send()",
             "  if ($http.Status -ne 200) { throw 'The generated installer download expired. Start the installation again.' }",
             "  [IO.File]::WriteAllBytes($file, [byte[]]$http.ResponseBody)",
-            "  Set-Content -LiteralPath $status -Value 'Waiting for them to choose Yes on the Windows prompt.'",
-            "  $arguments = '/i ' + [char]34 + $file + [char]34 + ' /passive /norestart /l*v ' + [char]34 + $log + [char]34",
-            "  $setup = Start-Process -FilePath 'msiexec.exe' -Verb RunAs -ArgumentList $arguments -PassThru",
-            "  Set-Content -LiteralPath $status -Value 'They chose Yes. The MSI is installing the monitoring agent.'",
+            # The machine-wide Support service already runs as LocalSystem.
+            # Older per-user clients must ask Windows for elevation as before.
+            "  $system = [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem",
+            "  $mode = if ($system) { '/qn' } else { '/passive' }",
+            "  $arguments = '/i ' + [char]34 + $file + [char]34 + ' ' + $mode + ' /norestart /l*v ' + [char]34 + $log + [char]34",
+            "  if ($system) {",
+            "    $setup = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -PassThru -ErrorAction Stop",
+            "  } else {",
+            "    Set-Content -LiteralPath $status -Value 'Waiting for them to choose Yes on the Windows prompt.'",
+            "    $setup = Start-Process -FilePath 'msiexec.exe' -Verb RunAs -ArgumentList $arguments -PassThru -ErrorAction Stop",
+            "  }",
+            "  Set-Content -LiteralPath $status -Value 'The MSI is installing the monitoring agent.'",
             # WMI is available in Windows 7's PowerShell 2; CIM cmdlets are not.
             "  $cleanup = 'Wait-Process -Id ' + $setup.Id + ' -ErrorAction SilentlyContinue; Remove-Item -LiteralPath ' + [char]39 + $file.Replace([string][char]39, ([string][char]39 + [char]39)) + [char]39 + ' -Force -ErrorAction SilentlyContinue'",
             "  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanup))",

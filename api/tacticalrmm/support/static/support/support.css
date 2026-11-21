@@ -125,6 +125,11 @@
 .sp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .sp-rows { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
 .sp-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 9px 10px; border-radius: var(--sh-radius); color: var(--sh-ink); text-decoration: none !important; transition: background var(--sh-fast) var(--sh-ease); }
+.sp-session-item { position: relative; }
+.sp-session-item:has(.sp-row-actions:not([hidden])) .sp-row { padding-inline-end: 42px; }
+.sp-row-actions { position: absolute; inset-inline-end: 6px; inset-block-start: 50%; transform: translateY(-50%); color: var(--sh-muted); }
+.sp-row-actions[aria-expanded="true"] { background: var(--sh-surface-3); color: var(--sh-ink); }
+.sp-actions-menu { min-width: min(220px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; }
 .sp-row:hover { background: var(--sh-surface-2); }
 .sp-row[aria-current="page"] { background: color-mix(in srgb, var(--sh-accent) 8%, var(--sh-surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sh-accent) 24%, var(--sh-line)); }
 .sp-row-main { display: grid; gap: 1px; min-width: 0; }

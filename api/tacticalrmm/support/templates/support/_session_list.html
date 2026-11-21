@@ -15,7 +15,7 @@
     {% endif %}
     <ul class="sp-rows">
       {% for row in rows %}
-      <li data-groups="{{ row.groups|join:' ' }}" data-search="{{ row.search }}"{% if row.hidden %} hidden{% endif %}>
+      <li class="sp-session-item" data-groups="{{ row.groups|join:' ' }}" data-search="{{ row.search }}"{% if row.hidden %} hidden{% endif %}>
         <a class="sp-row" href="{{ row.href }}" data-id="{{ row.id }}" data-version="{{ row.version }}" data-screen="{{ row.screen_at|default_if_none:'' }}"{% if row.selected %} aria-current="page"{% endif %}>
           <span class="sp-thumb sp-thumb--{{ row.platform }}{% if row.kind == 'device' %}{% if row.online %} is-online{% else %} is-offline{% endif %}{% elif not row.waiting %} is-offline{% endif %}" aria-hidden="true">{% if row.screen_at %}<img src="{{ row.url }}screen/?v={{ row.screen_at }}" alt="" width="64" height="40" decoding="async">{% else %}<svg class="sp-icon{% if row.platform == 'windows' or row.platform == 'macos' %} sp-icon--fill{% endif %}"><use href="#i-{% if row.platform == 'windows' or row.platform == 'macos' %}{{ row.platform }}{% elif row.platform == 'code' %}key{% else %}monitor{% endif %}"/></svg>{% endif %}</span>
           <span class="sp-row-main">
@@ -35,6 +35,17 @@
             {% endif %}
           </span>
         </a>
+        <button class="sh-btn sh-btn--ghost sh-btn--icon sh-btn--sm sp-row-actions" type="button" aria-label="Actions for {{ row.title }}" aria-haspopup="menu" aria-expanded="false" aria-controls="session-actions" hidden><svg class="sp-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <template class="sp-session-actions">
+          <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{{ row.url }}" data-session-tab><svg class="sp-icon" aria-hidden="true"><use href="#i-{% if row.kind == 'device' %}arrow{% else %}key{% endif %}"/></svg>{% if row.kind == 'device' %}Open session{% else %}View invitation{% endif %}</a>
+          {% if row.kind == 'device' %}
+            {% if row.online %}<a class="sh-menu-item" role="menuitem" tabindex="-1" href="{% url 'support:control' row.id %}" target="_blank" rel="noopener" data-window="control-{{ row.id }}"><svg class="sp-icon" aria-hidden="true"><use href="#i-monitor"/></svg>Join remote desktop</a>{% endif %}
+            <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{{ row.url }}" data-session-tab="commands"><svg class="sp-icon" aria-hidden="true"><use href="#i-terminal"/></svg>Commands</a>
+            <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{{ row.url }}" data-session-tab="monitoring"><svg class="sp-icon" aria-hidden="true"><use href="#i-activity"/></svg>Monitoring</a>
+            <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{{ row.url }}" data-session-tab="notes"><svg class="sp-icon" aria-hidden="true"><use href="#i-note"/></svg>Notes</a>
+          {% endif %}
+          <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{% url 'support:toolbox' %}"><svg class="sp-icon" aria-hidden="true"><use href="#i-wrench"/></svg>Toolbox</a>
+        </template>
       </li>
       {% endfor %}
     </ul>

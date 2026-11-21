@@ -69,7 +69,8 @@ class SupportViewerTests(TestCase):
     def test_the_session_page_joins_through_the_viewer(self, _):
         with computers(WINDOWS_PC):
             page = self.client.get(f"/support/manage/devices/{WINDOWS_PC['id']}/")
-        self.assertContains(page, f'href="{self.url}"', count=1)
+        self.assertContains(page, f'href="{self.url}"', count=2)
+        self.assertContains(page, "Join remote desktop")
         self.assertContains(page, 'data-window="control-')
 
     def test_starting_control_opens_a_desktop_tunnel_and_is_audited(self, _):

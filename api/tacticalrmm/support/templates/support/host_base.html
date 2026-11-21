@@ -7,14 +7,14 @@
       <button class="sh-btn sh-btn--ghost sh-btn--icon sh-btn--sm sp-nav-close" type="button" data-nav-close aria-label="Close the menu" title="Close the menu"><svg class="sp-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <nav class="sh-seg sp-switch" aria-label="Support or Access">
-      <a href="{% url 'support:manage' %}" aria-current="page"><svg class="sp-icon" aria-hidden="true"><use href="#i-headset"/></svg>Support</a>
+      <a href="{% url 'support:manage' %}" data-support-actions aria-current="page"><svg class="sp-icon" aria-hidden="true"><use href="#i-headset"/></svg>Support</a>
       <a href="{{ dashboard_url }}"><svg class="sp-icon" aria-hidden="true"><use href="#i-access"/></svg>Access</a>
     </nav>
     <a class="sh-btn sh-btn--primary sp-new-btn" href="{% url 'support:manage' %}?new=1"{% if workspace %} data-open="new-session"{% endif %}><svg class="sp-icon" aria-hidden="true"><use href="#i-plus"/></svg>New session</a>
     <nav id="session-nav" aria-label="Session groups">
       <div class="sh-nav-group">Sessions</div>
       {% for g in groups %}
-      <a class="sh-nav-item" href="{{ g.href }}" data-group="{{ g.key }}"{% if workspace and g.key == group %} aria-current="page"{% endif %}><svg class="sp-icon" aria-hidden="true"><use href="#i-{{ g.icon }}"/></svg><span>{{ g.label }}</span>{% if g.count is not None %}<span class="sh-count">{{ g.count }}</span>{% endif %}</a>
+      <a class="sh-nav-item" href="{{ g.href }}" data-group="{{ g.key }}" data-support-actions{% if workspace and g.key == group %} aria-current="page"{% endif %}><svg class="sp-icon" aria-hidden="true"><use href="#i-{{ g.icon }}"/></svg><span>{{ g.label }}</span>{% if g.count is not None %}<span class="sh-count">{{ g.count }}</span>{% endif %}</a>
       {% endfor %}
     </nav>
     <div class="sh-nav-group">Manage</div>
@@ -37,6 +37,13 @@
     {% block main %}{% endblock %}
   </div>
 </div>
+<template id="support-actions">
+  <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{% url 'support:manage' %}?new=1" data-open="new-session"><svg class="sp-icon" aria-hidden="true"><use href="#i-plus"/></svg>New session</a>
+  <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{% url 'support:manage' %}"><svg class="sp-icon" aria-hidden="true"><use href="#i-sessions"/></svg>All sessions</a>
+  <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{% url 'support:toolbox' %}"><svg class="sp-icon" aria-hidden="true"><use href="#i-wrench"/></svg>Toolbox</a>
+  <a class="sh-menu-item" role="menuitem" tabindex="-1" href="{{ portal_url|default:'/support/' }}" target="_blank" rel="noopener"><svg class="sp-icon" aria-hidden="true"><use href="#i-external"/></svg>Support page</a>
+</template>
+<div id="session-actions" class="sh-popover sp-actions-menu" role="menu" aria-label="Session actions" hidden></div>
 {% block dialogs %}{% endblock %}
 <p id="announce" class="sh-sr" role="status" aria-live="polite"></p>
 {% endblock %}
