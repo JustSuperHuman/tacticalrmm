@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-SCRIPT_VERSION="93"
+SCRIPT_VERSION="94"
 # This fork installs and updates from its own branch. Use amidaware/tacticalrmm and
 # master to follow upstream instead.
 TRMM_REPO='JustSuperHuman/tacticalrmm'
@@ -620,7 +620,6 @@ python manage.py create_natsapi_conf
 python manage.py create_uwsgi_conf
 python manage.py load_chocos
 python manage.py load_community_scripts
-WEB_VERSION=$(python manage.py get_config webversion)
 WEBTAR_URL=$(python manage.py get_webtar_url)
 printf >&2 "${YELLOW}%0.s*${NC}" {1..80}
 printf >&2 "\n"
@@ -974,17 +973,7 @@ fi
 
 print_green 'Installing the frontend'
 
-webtar="trmm-web-v${WEB_VERSION}.tar.gz"
-wget -q ${WEBTAR_URL} -O /tmp/${webtar}
-sudo mkdir -p /var/www/rmm
-sudo tar -xzf /tmp/${webtar} -C /var/www/rmm
-echo "window._env_ = {PROD_URL: \"https://${rmmdomain}\"}" | sudo tee /var/www/rmm/dist/env-config.js >/dev/null
-sudo chown www-data:www-data -R /var/www/rmm/dist
-rm -f /tmp/${webtar}
-
-# This fork's dashboard skin (see dashboard-skin/README.md). Remove this block
-# to serve the stock upstream look.
-bash /rmm/dashboard-skin/apply.sh /var/www/rmm/dist || echo "Dashboard skin was not applied"
+bash /rmm/dashboard-skin/deploy.sh "$WEBTAR_URL" "$rmmdomain" || exit 1
 
 nginxfrontend="$(
   cat <<EOF

@@ -8,28 +8,29 @@ accent, in light and dark mode.
 
 The dashboard is a prebuilt Vue app from
 [amidaware/tacticalrmm-web](https://github.com/amidaware/tacticalrmm-web). This repo doesn't
-fork it. After `install.sh` and `update.sh` unpack the upstream build into
-`/var/www/rmm/dist`, they run `apply.sh`, which:
+fork it. Both `install.sh` and `update.sh` use `dashboard-skin/deploy.sh` to unpack
+the build in a temporary directory beside the live dashboard. It runs `apply.sh` to
+prepare the new build before switching directories. The script
 
 - copies `skin.css`, `mark.webp` (the JustConnect mark) and the Geist fonts into `dist/skin/`
 - adds a font preload and the stylesheet link to `dist/index.html`, both tagged `data-trmm-skin`
 
-The upstream build and the nginx config stay untouched.
+The helper keeps the previous build at `/var/www/rmm/dist.previous`. A failed download
+or an incompatible HTML file leaves the running dashboard in place.
 
 To apply a changed skin without a full update:
 
 ```bash
-cd /rmm && git pull && bash dashboard-skin/apply.sh
+cd /rmm && bash dashboard-skin/apply.sh
 ```
 
-To go back to the stock look, run `bash dashboard-skin/apply.sh --remove` and delete the
-"dashboard skin" block from `update.sh` and `install.sh`.
+To temporarily restore the stock look, run `bash dashboard-skin/apply.sh --remove`.
+The next deployment reapplies the skin.
 
 ## Merging upstream
 
-Nothing in the skin touches upstream files, apart from the three-line hook in `update.sh` and
-`install.sh` (the fork also bumps `SCRIPT_VERSION` in `update.sh` so servers fetch the hooked
-script). Upstream changes to the dashboard arrive through `WEB_VERSION` in
+Keep the call to `dashboard-skin/deploy.sh` in both the updater and installer.
+Follow the [upstream review steps](../docs/upstream.md). Dashboard changes arrive through `WEB_VERSION` in
 `api/tacticalrmm/tacticalrmm/settings.py`.
 
 `skin.css` restyles Quasar's own class names (`q-header`, `q-table`, `q-menu`, `q-field` and so

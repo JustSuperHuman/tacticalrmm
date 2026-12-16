@@ -56,4 +56,6 @@ Demo database resets every hour. A lot of features are disabled for obvious reas
 
 ## Public remote support
 
+See [upstream review and deployment](docs/upstream.md) for this fork's update process and dashboard checks.
+
 A branded public support page and technician access-code console are available at `/support/` and `/support/manage/` on the API host. See [support setup](docs/support.md) for Windows signing with Azure, Mac signing and notarization, installer publishing, and permissions.

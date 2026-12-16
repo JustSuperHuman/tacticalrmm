@@ -76,7 +76,7 @@ Anyone with console access can run toolbox commands, which also needs **Send com
 
 ## Deploy this fork
 
-`install.sh` and `update.sh` in this fork install from `JustSuperHuman/tacticalrmm` on the `remote-support` branch (`TRMM_REPO` and `TRMM_BRANCH` at the top of each). Upstream's own update script would reset the server to upstream's `master`, so only use this fork's `update.sh`. It compares versions, so run it as `./update.sh --force` to pick up changes that didn't bump `TRMM_VERSION`.
+`install.sh` and `update.sh` follow `JustSuperHuman/tacticalrmm` on `remote-support`. Run `bash /rmm/update.sh --check` before an update. This fork compares commits, including patches without a version bump. For private customizations or diverging branches, follow the [upstream review and deployment steps](upstream.md). Upstream's stock updater can discard changes on the server.
 
 Remote support uses two addresses: one for the people you help, and the dashboard's address for technicians. Point the public name at the server, make sure the server's certificate covers it, then run `./support-site.sh support.example.com` from `/rmm`. It sets up both:
 

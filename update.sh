@@ -1,75 +1,128 @@
 #!/usr/bin/env bash
 
-SCRIPT_VERSION="162"
+SCRIPT_VERSION="164"
 # This fork installs and updates from its own branch. Use amidaware/tacticalrmm and
 # master to follow upstream instead.
 TRMM_REPO='JustSuperHuman/tacticalrmm'
 TRMM_BRANCH='remote-support'
 
-SCRIPT_URL="https://raw.githubusercontent.com/${TRMM_REPO}/${TRMM_BRANCH}/update.sh"
-LATEST_SETTINGS_URL="https://raw.githubusercontent.com/${TRMM_REPO}/${TRMM_BRANCH}/api/tacticalrmm/tacticalrmm/settings.py"
 YELLOW='\033[1;33m'
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 NC='\033[0m'
-THIS_SCRIPT=$(readlink -f "$0")
-
 SCRIPTS_DIR='/opt/trmm-community-scripts'
 PYTHON_VER='3.12.13'
 SETTINGS_FILE='/rmm/api/tacticalrmm/tacticalrmm/settings.py'
 local_settings='/rmm/api/tacticalrmm/tacticalrmm/local_settings.py'
-
-TMP_FILE=$(mktemp -p "" "rmmupdate_XXXXXXXXXX")
-curl -s -L "${SCRIPT_URL}" >${TMP_FILE}
-NEW_VER=$(grep "^SCRIPT_VERSION" "$TMP_FILE" | awk -F'[="]' '{print $3}')
-
-if [ "${SCRIPT_VERSION}" -ne "${NEW_VER}" ]; then
-  printf >&2 "${YELLOW}Old update script detected, downloading and replacing with the latest version...${NC}\n"
-  wget -q "${SCRIPT_URL}" -O "${THIS_SCRIPT}"
-  exec ${THIS_SCRIPT}
-fi
-
-rm -f $TMP_FILE
-
 export DEBIAN_FRONTEND=noninteractive
 
+fail() { echo "Update stopped: $*" >&2; exit 1; }
+
+# Preflight runs before package changes or service stops. Never discard local patches.
 force=false
-if [[ $* == *--force* ]]; then
-  force=true
+check=false
+target=''
+while (( $# )); do
+  case "$1" in
+    --force) force=true ;;
+    --check) check=true ;;
+    --target)
+      [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || fail "pass the full, reviewed commit ID to --target"
+      target=$2
+      shift ;;
+    *) fail "usage: bash update.sh [--check] [--force] [--target COMMIT]" ;;
+  esac
+  shift
+done
+
+this_script=$(readlink -f "$0") || fail "cannot locate updater"
+cd /rmm || fail "missing /rmm"
+pending="$(git rev-parse --absolute-git-dir)/update-in-progress"
+current=$(git rev-parse --verify HEAD) || fail "cannot read /rmm HEAD"
+git symbolic-ref -q HEAD >/dev/null || fail "check out the deployment branch first"
+changes=$(git status --porcelain --untracked-files=normal) || fail "cannot check /rmm"
+[[ -z "$changes" ]] || fail "preserve local changes in /rmm first (git status --short)"
+
+if [[ -z "$target" ]]; then
+  git fetch --no-tags "https://github.com/${TRMM_REPO}.git" "refs/heads/${TRMM_BRANCH}" || fail "cannot fetch the fork"
+  target=$(git rev-parse --verify 'FETCH_HEAD^{commit}') || fail "missing fork tip"
+  if [[ "$current" != "$target" ]] && git merge-base --is-ancestor "$target" "$current"; then
+    echo "Local deployment $current includes fork $target."
+    target=$current
+  fi
 fi
+git merge-base --is-ancestor "$current" "$target" || fail "divergent history. Merge and test outside production, then use --target"
+for path in dashboard-skin/{apply.sh,deploy.sh,skin.css,mark.webp} api/tacticalrmm/support/static/support/access.js; do
+  git cat-file -e "$target:$path" || fail "target is missing $path"
+done
+for path in mesh-skin/apply.sh api/tacticalrmm/justconnect/__init__.py api/tacticalrmm/support/static/support/workspace.js; do
+  if [[ -f "$path" ]]; then
+    git cat-file -e "$target:$path" || fail "target would remove $path"
+  fi
+done
 
-if [ $EUID -eq 0 ]; then
-  echo -ne "\033[0;31mDo NOT run this script as root. Exiting.\e[0m\n"
-  exit 1
+tmp=$(mktemp -d) || fail "cannot create working directory"
+trap 'rm -rf -- "$tmp"' EXIT
+TMP_SETTINGS="$tmp/settings.py"
+git show "$target:${SETTINGS_FILE#/rmm/}" >"$TMP_SETTINGS" || fail "missing settings"
+git show "$target:update.sh" >"$tmp/update.sh" || fail "missing updater"
+bash -n "$tmp/update.sh" || fail "invalid updater"
+grep -q 'bash /rmm/dashboard-skin/deploy.sh' "$tmp/update.sh" || fail "missing dashboard hook"
+setting() {
+  local value
+  value=$(awk -F'"' -v key="$1" '$1 == key " = " {print $2}' "$2")
+  [[ "$value" =~ ^[0-9]+([.][0-9]+)*$ ]] || fail "missing or invalid $1"
+  echo "$value"
+}
+LATEST_TRMM_VER=$(setting TRMM_VERSION "$TMP_SETTINGS") || exit 1
+CURRENT_TRMM_VER=$(setting TRMM_VERSION "$SETTINGS_FILE") || exit 1
+LATEST_MESH_VER=$(setting MESH_VER "$TMP_SETTINGS") || exit 1
+LATEST_PIP_VER=$(setting PIP_VER "$TMP_SETTINGS") || exit 1
+NATS_SERVER_VER=$(setting NATS_SERVER_VER "$TMP_SETTINGS") || exit 1
+CURRENT_PIP_VER=$(setting PIP_VER "$SETTINGS_FILE") || exit 1
+
+echo "Installed: $CURRENT_TRMM_VER $current"
+echo "Target:    $LATEST_TRMM_VER $target"
+if [[ -f "$pending" ]]; then
+  echo "A previous update did not finish. Run with --force to retry after reviewing the failure." >&2
+  [[ "$force" == true ]] || exit 1
 fi
-
-sudo apt update
-
-strip="User="
-ORIGUSER=$(grep ${strip} /etc/systemd/system/rmm.service | sed -e "s/^${strip}//")
-
-if [ "$ORIGUSER" != "$USER" ]; then
-  printf >&2 "${RED}ERROR: You must run this update script from the same user account used during install: ${GREEN}${ORIGUSER}${NC}\n"
-  exit 1
-fi
-
-TMP_SETTINGS=$(mktemp -p "" "rmmsettings_XXXXXXXXXX")
-curl -s -L "${LATEST_SETTINGS_URL}" >${TMP_SETTINGS}
-
-LATEST_TRMM_VER=$(grep "^TRMM_VERSION" "$TMP_SETTINGS" | awk -F'[= "]' '{print $5}')
-CURRENT_TRMM_VER=$(grep "^TRMM_VERSION" "$SETTINGS_FILE" | awk -F'[= "]' '{print $5}')
-
-if [[ "${CURRENT_TRMM_VER}" == "${LATEST_TRMM_VER}" ]] && ! [[ "$force" = true ]]; then
-  printf >&2 "${GREEN}Already on latest version. Current version: ${CURRENT_TRMM_VER} Latest version: ${LATEST_TRMM_VER}${NC}\n"
-  rm -f $TMP_SETTINGS
+if [[ "$current" == "$target" && "$force" != true ]]; then
+  echo "Already on latest commit."
   exit 0
 fi
+git diff --stat "$current" "$target" || exit 1
+if [[ "$check" == true ]]; then
+  echo "Preflight passed. No changes applied."
+  exit 0
+fi
+[[ $EUID -ne 0 ]] || fail "run as the installation user, not root"
+ORIGUSER=$(sed -n 's/^User=//p' /etc/systemd/system/rmm.service)
+[[ "$ORIGUSER" == "$USER" ]] || fail "run as the original installation user"
 
-LATEST_MESH_VER=$(grep "^MESH_VER" "$TMP_SETTINGS" | awk -F'[= "]' '{print $5}')
-LATEST_PIP_VER=$(grep "^PIP_VER" "$TMP_SETTINGS" | awk -F'[= "]' '{print $5}')
-NATS_SERVER_VER=$(grep "^NATS_SERVER_VER" "$TMP_SETTINGS" | awk -F'[= "]' '{print $5}')
+# Standalone copies also run the reviewed updater without rewriting tracked files.
+if ! cmp -s "$this_script" "$tmp/update.sh"; then
+  args=(--target "$target")
+  if [[ "$force" == true ]]; then args+=(--force); fi
+  bash "$tmp/update.sh" "${args[@]}"
+  exit $?
+fi
+exec 9>"$pending.lock" || fail "cannot create update lock"
+flock -n 9 || fail "another update is running"
+sudo apt update || fail "apt update failed"
 
-CURRENT_PIP_VER=$(grep "^PIP_VER" "$SETTINGS_FILE" | awk -F'[= "]' '{print $5}')
+# Resolve repository errors while the existing services are still running.
+if [[ ! -d "$SCRIPTS_DIR" ]]; then
+  sudo mkdir -p "$SCRIPTS_DIR" && sudo chown "$USER:$USER" "$SCRIPTS_DIR" &&
+    git clone https://github.com/amidaware/community-scripts.git "$SCRIPTS_DIR" || fail "cannot clone community scripts"
+else
+  [[ "$(git -C "$SCRIPTS_DIR" branch --show-current)" == main ]] || fail "unexpected community scripts branch"
+  git -C "$SCRIPTS_DIR" fetch origin main || fail "cannot fetch community scripts"
+  git -C "$SCRIPTS_DIR" merge --ff-only --no-overwrite-ignore FETCH_HEAD || fail "cannot fast-forward community scripts"
+fi
+[[ "$(git rev-parse HEAD)" == "$current" ]] || fail "deployment changed during update"
+echo "$target" >"$pending" || fail "cannot record pending update"
+git merge --ff-only --no-overwrite-ignore "$target" || fail "cannot fast-forward /rmm"
 
 cls() {
   printf "\033c"
@@ -542,34 +595,6 @@ EOF
   sudo systemctl start meshcentral
 fi
 
-# update from main repo
-cd /rmm
-git config user.email "admin@example.com"
-git config user.name "Bob"
-git fetch origin "${TRMM_BRANCH}"
-git checkout "${TRMM_BRANCH}"
-git reset --hard FETCH_HEAD
-git clean -df
-
-# update from community-scripts repo
-if [[ ! -d ${SCRIPTS_DIR} ]]; then
-  sudo mkdir -p ${SCRIPTS_DIR}
-  sudo chown ${USER}:${USER} ${SCRIPTS_DIR}
-  git clone https://github.com/amidaware/community-scripts.git ${SCRIPTS_DIR}/
-  cd ${SCRIPTS_DIR}
-  git config user.email "admin@example.com"
-  git config user.name "Bob"
-else
-  cd ${SCRIPTS_DIR}
-  git config user.email "admin@example.com"
-  git config user.name "Bob"
-  git fetch
-  git checkout main
-  git reset --hard FETCH_HEAD
-  git clean -df
-  git pull
-fi
-
 SETUPTOOLS_VER=$(grep "^SETUPTOOLS_VER" "$SETTINGS_FILE" | awk -F'[= "]' '{print $5}')
 WHEEL_VER=$(grep "^WHEEL_VER" "$SETTINGS_FILE" | awk -F'[= "]' '{print $5}')
 
@@ -652,7 +677,6 @@ python manage.py clear_redis_celery_locks
 python manage.py post_update_tasks
 echo "Running management commands...please wait..."
 API=$(python manage.py get_config api)
-WEB_VERSION=$(python manage.py get_config webversion)
 FRONTEND=$(python manage.py get_config webdomain)
 MESHDOMAIN=$(python manage.py get_config meshdomain)
 WEBTAR_URL=$(python manage.py get_webtar_url)
@@ -692,27 +716,25 @@ if [ -d /rmm/web ]; then
   rm -rf /rmm/web
 fi
 
-if [ ! -d /var/www/rmm ]; then
-  sudo mkdir -p /var/www/rmm
-fi
-
-webtar="trmm-web-v${WEB_VERSION}.tar.gz"
-wget -q ${WEBTAR_URL} -O /tmp/${webtar}
-sudo rm -rf /var/www/rmm/dist
-sudo tar -xzf /tmp/${webtar} -C /var/www/rmm
-echo "window._env_ = {PROD_URL: \"https://${API}\"}" | sudo tee /var/www/rmm/dist/env-config.js >/dev/null
-sudo chown www-data:www-data -R /var/www/rmm/dist
-rm -f /tmp/${webtar}
-
-# This fork's dashboard skin (see dashboard-skin/README.md). Remove this block
-# to serve the stock upstream look.
-bash /rmm/dashboard-skin/apply.sh /var/www/rmm/dist || echo "Dashboard skin was not applied"
+# Start services even if a bad frontend release forces us to keep the prior build.
+ui_status=0
+bash /rmm/dashboard-skin/deploy.sh "$WEBTAR_URL" "$API" || ui_status=$?
 
 for i in nats nats-api rmm daphne celery celerybeat nginx; do
   printf >&2 "${GREEN}Starting ${i} service${NC}\n"
   sudo systemctl start ${i}
 done
 
-rm -f $TMP_SETTINGS
-sudo systemctl reload nginx
+sudo systemctl reload nginx || fail "nginx reload failed"
+if (( ui_status != 0 )); then
+  echo "Dashboard or viewer deployment failed. Check /var/www/rmm/dist and dist.previous." >&2
+  exit "$ui_status"
+fi
+for svc in nats nats-api rmm daphne celery celerybeat nginx meshcentral; do
+  systemctl is-active --quiet "$svc" || fail "$svc is not active"
+done
+/rmm/api/env/bin/python manage.py check || fail "Django check failed"
+/rmm/api/env/bin/python manage.py migrate --check || fail "pending migrations"
+/rmm/api/env/bin/python -m pip check || fail "dependency check failed"
+rm -f "$pending" || fail "cannot clear update marker"
 printf >&2 "${GREEN}Update finished!${NC}\n"

@@ -23,19 +23,20 @@ fi
 dist="${1:-/var/www/rmm/dist}"
 index="${dist}/index.html"
 
-if [[ ! -f "$index" ]]; then
-  echo "dashboard-skin: no dashboard build at ${dist}, skipping" >&2
-  exit 0
+if [[ ! -f "$index" ]] || [[ $(grep -io '</head>' "$index" | wc -l) != 1 ]]; then
+  echo "dashboard-skin: expected one closing head tag in ${index}" >&2
+  exit 1
 fi
 
 SUDO=''
-if [[ $EUID -ne 0 ]]; then SUDO='sudo'; fi
+if [[ ! -w "$dist" || ! -w "$index" || ( -d "$dist/skin" && ! -w "$dist/skin" ) ]]; then SUDO='sudo'; fi
 
-# Clear any earlier copy first, so a re-run never doubles the tags.
-$SUDO sed -i '/data-trmm-skin/d' "$index"
-$SUDO rm -rf "${dist}/skin"
+# An upstream build can put the entire document on one line. Only replace our links.
+strip='s#<link[^>]*[[:space:]]data-trmm-skin[^>]*>##g'
 
 if [[ $remove -eq 1 ]]; then
+  $SUDO sed -i "$strip" "$index"
+  $SUDO rm -rf "${dist}/skin"
   echo "dashboard-skin: removed from ${dist}"
   exit 0
 fi
@@ -48,15 +49,15 @@ $SUDO cp "${kit}/superhuman/fonts/Geist-Variable.woff2" "${kit}/superhuman/fonts
 
 # Versioned link so browsers pick up a changed skin straight away.
 ver="$(sha1sum "${here}/skin.css" | cut -c1-10)"
-tags="<link rel=\"preload\" href=\"/skin/fonts/Geist-Variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin data-trmm-skin>\n<link rel=\"stylesheet\" href=\"/skin/skin.css?v=${ver}\" data-trmm-skin>\n"
-$SUDO sed -i "s#</head>#${tags}</head>#" "$index"
+tags="<link rel=\"preload\" href=\"/skin/fonts/Geist-Variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin data-trmm-skin><link rel=\"stylesheet\" href=\"/skin/skin.css?v=${ver}\" data-trmm-skin>"
+$SUDO sed -i -e "$strip" -e "s#</head>#${tags}&#I" "$index"
 
-if ! grep -q 'data-trmm-skin' "$index"; then
-  echo "dashboard-skin: could not find </head> in ${index}" >&2
+if [[ $(grep -o 'data-trmm-skin' "$index" | wc -l) != 2 ]]; then
+  echo "dashboard-skin: could not verify links in ${index}" >&2
   exit 1
 fi
 
-if id www-data >/dev/null 2>&1; then
+if [[ "$dist" == /var/www/rmm/dist ]] && id www-data >/dev/null 2>&1; then
   $SUDO chown -R www-data:www-data "${dist}/skin" "$index"
 fi
 
